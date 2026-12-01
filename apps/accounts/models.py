@@ -37,6 +37,13 @@ class User(AbstractUser):
     username = None
     email = models.EmailField(unique=True)
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.STAFF)
+    branch = models.ForeignKey(
+        "branches.Branch",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="users",
+    )
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
@@ -45,6 +52,15 @@ class User(AbstractUser):
 
     class Meta:
         ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                name="user_branch_matches_role",
+                condition=(
+                    models.Q(role="SUPER_ADMIN", branch__isnull=True)
+                    | (~models.Q(role="SUPER_ADMIN") & models.Q(branch__isnull=False))
+                ),
+            ),
+        ]
 
     def __str__(self):
         return f"{self.email} ({self.role})"

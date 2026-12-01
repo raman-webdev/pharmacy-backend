@@ -14,13 +14,13 @@ class UserAdmin(DjangoUserAdmin):
     fieldsets = (
         (None, {"fields": ("email", "password")}),
         ("Personal info", {"fields": ("first_name", "last_name")}),
-        ("Role", {"fields": ("role",)}),
+        ("Role", {"fields": ("role", "branch")}),
         ("Permissions", {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
         ("Important dates", {"fields": ("last_login", "date_joined")}),
     )
     add_fieldsets = (
         (None, {
             "classes": ("wide",),
-            "fields": ("email", "role", "password1", "password2"),
+            "fields": ("email", "role", "branch", "password1", "password2"),
         }),
     )

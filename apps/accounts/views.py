@@ -10,6 +10,8 @@ from .serializers import (
     UserCreateSerializer,
     UserSerializer,
 )
+from .mixins import BranchScopedQuerysetMixin
+from .permissions import CanManageTargetUser, IsSuperAdminOrBranchAdmin
 
 
 class LoginView(TokenObtainPairView):
@@ -24,10 +26,14 @@ class MeView(RetrieveAPIView):
         return self.request.user
 
 
-class UserViewSet(viewsets.ModelViewSet):
-    """User management. Super Admin only (Branch Admin access comes in Step 4)."""
-    queryset = User.objects.all().order_by("id")
-    permission_classes = [IsSuperAdmin]
+class UserViewSet(BranchScopedQuerysetMixin, viewsets.ModelViewSet):
+    """
+    Super Admin: manage every user.
+    Branch Admin: list users of their branch; create/edit/deactivate Staff in it.
+    Staff: no access.
+    """
+    queryset = User.objects.select_related("branch").order_by("id")
+    permission_classes = [IsSuperAdminOrBranchAdmin, CanManageTargetUser]
     filterset_fields = ["role", "is_active"]
     search_fields = ["email", "first_name", "last_name"]
 
@@ -37,8 +43,7 @@ class UserViewSet(viewsets.ModelViewSet):
         return UserSerializer
 
     def destroy(self, request, *args, **kwargs):
-        # Soft delete: keep the row so historical sales stay linked.
-        user = self.get_object()
+        user = self.get_object()  # scoped + object permission checked
         if user == request.user:
             return Response(
                 {"detail": "You cannot deactivate your own account."},
