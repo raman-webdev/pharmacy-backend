@@ -2,4 +2,5 @@ from django.apps import AppConfig
 
 
 class MedicinesConfig(AppConfig):
-    name = 'medicines'
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "apps.medicines"
