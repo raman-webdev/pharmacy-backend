@@ -1,8 +1,12 @@
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+
+from apps.common.exceptions import Conflict
+from apps.common.serializers import ApiErrorSerializer
 
 from apps.accounts.mixins import BranchScopedQuerysetMixin
 from apps.accounts.permissions import IsSuperAdminOrBranchAdmin
@@ -46,11 +50,13 @@ class BranchStockViewSet(BranchScopedQuerysetMixin, viewsets.ReadOnlyModelViewSe
                 reference=data.get("reference", ""),
             )
         except InsufficientStock as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+            raise Conflict(str(exc))
         except StockError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            raise ValidationError(str(exc))
         return Response(
-            StockMovementSerializer(movement, context=self.get_serializer_context()).data,
+            StockMovementSerializer(
+                movement, context=self.get_serializer_context()
+            ).data,
             status=status.HTTP_201_CREATED,
         )
 

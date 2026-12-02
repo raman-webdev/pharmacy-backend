@@ -1,17 +1,19 @@
-from django.db.models import ProtectedError
-from rest_framework import status, viewsets
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
-from django.db.models import ProtectedError, Min, Q, Sum
+from django.db.models import Min, ProtectedError, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema
+from rest_framework import status, viewsets
 from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 from apps.accounts.permissions import (
     IsSuperAdmin,
     IsSuperAdminOrBranchAdmin,
     IsSuperAdminOrReadOnly,
 )
+from apps.common.exceptions import Conflict
+from apps.common.serializers import ApiErrorSerializer
 
 from .filters import BatchFilter, MedicineFilter
 from .models import Batch, Category, Medicine
@@ -25,23 +27,18 @@ def _is_privileged(view):
     return view.request.user.is_super_admin
 
 
-def _protected_response(message):
-    return Response({"detail": message}, status=status.HTTP_409_CONFLICT)
-
-
 class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
     permission_classes = [IsSuperAdminOrReadOnly]
     search_fields = ["name"]
 
+    @extend_schema(responses={204: None, 409: ApiErrorSerializer})
     def destroy(self, request, *args, **kwargs):
         try:
             return super().destroy(request, *args, **kwargs)
         except ProtectedError:
-            return _protected_response(
-                "This category still has medicines and cannot be deleted."
-            )
+            raise Conflict("This category still has medicines and cannot be deleted.")
 
 
 class MedicineViewSet(viewsets.ModelViewSet):
@@ -55,8 +52,6 @@ class MedicineViewSet(viewsets.ModelViewSet):
     filterset_class = MedicineFilter
     search_fields = ["name", "generic_name", "category__name"]
     ordering_fields = ["name", "price", "created_at", "total_quantity", "earliest_expiry"]
-
-
 
     def _stock_scope(self):
         """Which BranchStock rows count toward the aggregates."""
@@ -85,15 +80,21 @@ class MedicineViewSet(viewsets.ModelViewSet):
                 Sum("batches__branch_stocks__quantity", filter=scope), 0
             ),
             expired_quantity=Coalesce(
-                Sum("batches__branch_stocks__quantity",
-                    filter=scope & Q(batches__expiry_date__lt=today)), 0
+                Sum(
+                    "batches__branch_stocks__quantity",
+                    filter=scope & Q(batches__expiry_date__lt=today),
+                ),
+                0,
             ),
             earliest_expiry=Min(
                 "batches__expiry_date",
-                filter=scope & Q(batches__branch_stocks__quantity__gt=0,
-                                 batches__expiry_date__gte=today),
+                filter=scope
+                & Q(
+                    batches__branch_stocks__quantity__gt=0,
+                    batches__expiry_date__gte=today,
+                ),
             ),
-        )
+        ).order_by("name")
 
     def destroy(self, request, *args, **kwargs):
         medicine = self.get_object()
@@ -124,10 +125,9 @@ class BatchViewSet(viewsets.ModelViewSet):
         qs = super().get_queryset()
         return qs if _is_privileged(self) else qs.filter(medicine__is_active=True)
 
+    @extend_schema(responses={204: None, 409: ApiErrorSerializer})
     def destroy(self, request, *args, **kwargs):
         try:
             return super().destroy(request, *args, **kwargs)
         except ProtectedError:
-            return _protected_response(
-                "This batch has stock records and cannot be deleted."
-            )
+            raise Conflict("This batch has stock records and cannot be deleted.")

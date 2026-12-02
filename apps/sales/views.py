@@ -1,10 +1,13 @@
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, status, viewsets
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.accounts.mixins import BranchScopedQuerysetMixin
+from apps.common.exceptions import Conflict
+from apps.common.serializers import ApiErrorSerializer
 from apps.inventory.services import InsufficientStock
 
 from .filters import InvoiceFilter
@@ -42,20 +45,22 @@ class InvoiceViewSet(
                             "returns the original invoice instead of selling again.",
             )
         ],
-        responses={201: InvoiceSerializer, 200: InvoiceSerializer},
+        responses={
+            201: InvoiceSerializer,
+            200: InvoiceSerializer,
+            409: ApiErrorSerializer,
+        },
     )
     def create(self, request, *args, **kwargs):
         """Create an invoice with one or more medicines and deduct stock (FEFO)."""
         key = request.headers.get("Idempotency-Key", "").strip()
         if not key:
-            return Response(
-                {"detail": "The Idempotency-Key header is required."},
-                status=status.HTTP_400_BAD_REQUEST,
+            raise ValidationError(
+                {"Idempotency-Key": "This header is required."}
             )
         if len(key) > 64:
-            return Response(
-                {"detail": "Idempotency-Key must be at most 64 characters."},
-                status=status.HTTP_400_BAD_REQUEST,
+            raise ValidationError(
+                {"Idempotency-Key": "Must be at most 64 characters."}
             )
 
         serializer = InvoiceCreateSerializer(
@@ -75,9 +80,9 @@ class InvoiceViewSet(
                 discount=data["discount"],
             )
         except InsufficientStock as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+            raise Conflict(str(exc))
         except SaleError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            raise ValidationError(str(exc))
 
         return Response(
             InvoiceSerializer(invoice, context=self.get_serializer_context()).data,

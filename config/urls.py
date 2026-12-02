@@ -31,3 +31,6 @@ urlpatterns = [
     path("api/", include("apps.inventory.urls")),
     path("api/", include("apps.sales.urls")),
 ]
+
+handler404 = "apps.common.views.not_found"
+handler500 = "apps.common.views.server_error"

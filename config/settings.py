@@ -1,5 +1,7 @@
-from pathlib import Path
+import sys
 from datetime import timedelta
+from pathlib import Path
+
 import environ
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -24,6 +26,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "django_filters",
     # local
+    "apps.common",
     "apps.accounts",
     "apps.branches",
     "apps.medicines",
@@ -88,9 +91,9 @@ REST_FRAMEWORK = {
         "rest_framework.filters.SearchFilter",
         "rest_framework.filters.OrderingFilter",
     ),
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
-    "PAGE_SIZE": 20,
+    "DEFAULT_PAGINATION_CLASS": "apps.common.pagination.StandardPagination",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "apps.common.exceptions.api_exception_handler",
 }
 
 SIMPLE_JWT = {
@@ -100,9 +103,34 @@ SIMPLE_JWT = {
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Mini Pharmacy Management API",
-    "DESCRIPTION": "Multi-branch pharmacy backend with RBAC, inventory and billing.",
+    "DESCRIPTION": (
+        "Multi-branch pharmacy backend with role-based access, inventory and billing.\n\n"
+        "**Authentication:** call `POST /api/auth/login/`, copy the `access` token, click "
+        "**Authorize** and paste it (without the word `Bearer`).\n\n"
+        "**Errors** always look like `{status_code, code, detail, errors?}`."
+    ),
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "SCHEMA_PATH_PREFIX": r"/api",          # tags come from the first path segment
+    "COMPONENT_SPLIT_REQUEST": True,
+    "SWAGGER_UI_SETTINGS": {
+        "persistAuthorization": True,       # keep the token after a page refresh
+        "displayRequestDuration": True,
+    },
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "apps.common.schema.add_error_responses",
+    ],
+    "TAGS": [
+        {"name": "auth", "description": "Login, token refresh, current user."},
+        {"name": "users", "description": "User management (Super Admin / Branch Admin)."},
+        {"name": "branches", "description": "Pharmacy branches."},
+        {"name": "categories", "description": "Medicine categories."},
+        {"name": "medicines", "description": "Medicine catalog with per-branch stock totals."},
+        {"name": "batches", "description": "Medicine batches and expiry dates."},
+        {"name": "inventory", "description": "Branch stock, stock-in, adjustments, movement ledger."},
+        {"name": "invoices", "description": "Sales invoices (stock is deducted atomically)."},
+    ],
 }
 
 
@@ -122,3 +150,6 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "accounts.User"
+
+if "test" in sys.argv:
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]

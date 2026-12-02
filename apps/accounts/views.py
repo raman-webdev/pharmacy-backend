@@ -1,4 +1,5 @@
 from rest_framework import status, viewsets
+from rest_framework.exceptions import ValidationError
 from rest_framework.generics import RetrieveAPIView
 from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenObtainPairView
@@ -45,10 +46,7 @@ class UserViewSet(BranchScopedQuerysetMixin, viewsets.ModelViewSet):
     def destroy(self, request, *args, **kwargs):
         user = self.get_object()  # scoped + object permission checked
         if user == request.user:
-            return Response(
-                {"detail": "You cannot deactivate your own account."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            raise ValidationError("You cannot deactivate your own account.")
         user.is_active = False
         user.save(update_fields=["is_active"])
         return Response(status=status.HTTP_204_NO_CONTENT)
